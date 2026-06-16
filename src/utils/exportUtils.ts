@@ -1,5 +1,5 @@
 import type { Watermark } from '@/types';
-import { applyColorFilters } from './imageProcessor';
+import { applyColorFilters, getRotatedDimensions } from './imageProcessor';
 
 export function renderFinalCanvas(
   image: HTMLImageElement,
@@ -11,10 +11,10 @@ export function renderFinalCanvas(
   flipV: boolean,
   watermarks: Watermark[]
 ): HTMLCanvasElement {
-  const isRotated90 = Math.abs(rotation % 180) === 90;
+  const rotated = getRotatedDimensions(image.width, image.height, rotation);
   const canvas = document.createElement('canvas');
-  canvas.width = isRotated90 ? image.height : image.width;
-  canvas.height = isRotated90 ? image.width : image.height;
+  canvas.width = rotated.width;
+  canvas.height = rotated.height;
   
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -28,7 +28,17 @@ export function renderFinalCanvas(
     ctx.font = `${wm.fontSize}px ${wm.fontFamily}`;
     ctx.fillStyle = wm.color;
     ctx.textBaseline = 'top';
-    ctx.fillText(wm.text, wm.x, wm.y);
+    
+    if (rotation !== 0) {
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rotation * Math.PI) / 180);
+      const offsetX = -image.width / 2;
+      const offsetY = -image.height / 2;
+      ctx.fillText(wm.text, offsetX + wm.x, offsetY + wm.y);
+    } else {
+      ctx.fillText(wm.text, wm.x, wm.y);
+    }
+    
     ctx.restore();
   });
   

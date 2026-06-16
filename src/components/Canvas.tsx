@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditorStore } from '@/store/useEditorStore';
-import { applyColorFilters } from '@/utils/imageProcessor';
+import { applyColorFilters, getRotatedDimensions } from '@/utils/imageProcessor';
 import { CropOverlay } from './CropOverlay';
 import { WatermarkComponent } from './Watermark';
 import { UploadArea } from './UploadArea';
@@ -13,6 +13,7 @@ export const Canvas: React.FC = () => {
   const [scale, setScale] = useState(1);
   const [offsetX, setOffsetX] = useState(0);
   const [offsetY, setOffsetY] = useState(0);
+  const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const animationRef = useRef<number>();
 
   useEffect(() => {
@@ -31,18 +32,21 @@ export const Canvas: React.FC = () => {
   useEffect(() => {
     if (!image.originalImage || containerSize.width === 0 || containerSize.height === 0) return;
 
-    const isRotated90 = Math.abs(transform.rotation % 180) === 90;
-    const imgDisplayWidth = isRotated90 ? image.height : image.width;
-    const imgDisplayHeight = isRotated90 ? image.width : image.height;
-
-    const scaleX = (containerSize.width - 40) / imgDisplayWidth;
-    const scaleY = (containerSize.height - 40) / imgDisplayHeight;
+    const rotated = getRotatedDimensions(image.width, image.height, transform.rotation);
+    
+    const padding = 40;
+    const availableWidth = containerSize.width - padding;
+    const availableHeight = containerSize.height - padding;
+    
+    const scaleX = availableWidth / rotated.width;
+    const scaleY = availableHeight / rotated.height;
     const newScale = Math.min(scaleX, scaleY, 1);
 
     setScale(newScale);
 
-    const canvasWidth = imgDisplayWidth * newScale;
-    const canvasHeight = imgDisplayHeight * newScale;
+    const canvasWidth = Math.round(rotated.width * newScale);
+    const canvasHeight = Math.round(rotated.height * newScale);
+    setCanvasDimensions({ width: rotated.width, height: rotated.height });
     setOffsetX((containerSize.width - canvasWidth) / 2);
     setOffsetY((containerSize.height - canvasHeight) / 2);
 
@@ -123,6 +127,11 @@ export const Canvas: React.FC = () => {
           offsetX={offsetX}
           offsetY={offsetY}
           containerRef={containerRef}
+          rotation={transform.rotation}
+          rotatedCanvasWidth={canvasDimensions.width}
+          rotatedCanvasHeight={canvasDimensions.height}
+          originalImageWidth={image.width}
+          originalImageHeight={image.height}
         />
       ))}
 
@@ -135,6 +144,9 @@ export const Canvas: React.FC = () => {
           scale={scale}
           offsetX={offsetX}
           offsetY={offsetY}
+          rotation={transform.rotation}
+          rotatedCanvasWidth={canvasDimensions.width}
+          rotatedCanvasHeight={canvasDimensions.height}
         />
       )}
     </div>

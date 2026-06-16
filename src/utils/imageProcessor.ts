@@ -97,6 +97,29 @@ export function adjustSaturation(imageData: ImageData, saturation: number): Imag
   return imageData;
 }
 
+export interface RotatedDimensions {
+  width: number;
+  height: number;
+}
+
+export function getRotatedDimensions(
+  originalWidth: number,
+  originalHeight: number,
+  rotationDeg: number
+): RotatedDimensions {
+  const rad = (rotationDeg * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad));
+  const sin = Math.abs(Math.sin(rad));
+  
+  const newWidth = originalWidth * cos + originalHeight * sin;
+  const newHeight = originalWidth * sin + originalHeight * cos;
+  
+  return {
+    width: Math.ceil(newWidth),
+    height: Math.ceil(newHeight),
+  };
+}
+
 export function applyColorFilters(
   ctx: CanvasRenderingContext2D,
   image: HTMLImageElement,
@@ -116,11 +139,7 @@ export function applyColorFilters(
   ctx.rotate((rotation * Math.PI) / 180);
   ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
   
-  const isRotated90 = Math.abs(rotation % 180) === 90;
-  const drawWidth = isRotated90 ? height : width;
-  const drawHeight = isRotated90 ? width : height;
-  
-  ctx.drawImage(image, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+  ctx.drawImage(image, -width / 2, -height / 2, width, height);
   ctx.restore();
   
   if (brightness !== 0 || contrast !== 0 || saturation !== 0) {

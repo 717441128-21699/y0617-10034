@@ -9,6 +9,36 @@ interface WatermarkProps {
   offsetX: number;
   offsetY: number;
   containerRef: React.RefObject<HTMLDivElement>;
+  rotation: number;
+  rotatedCanvasWidth: number;
+  rotatedCanvasHeight: number;
+  originalImageWidth: number;
+  originalImageHeight: number;
+}
+
+function rotatePoint(
+  x: number,
+  y: number,
+  cx: number,
+  cy: number,
+  angleDeg: number
+): { x: number; y: number } {
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const nx = cos * (x - cx) - sin * (y - cy) + cx;
+  const ny = sin * (x - cx) + cos * (y - cy) + cy;
+  return { x: nx, y: ny };
+}
+
+function inverseRotatePoint(
+  x: number,
+  y: number,
+  cx: number,
+  cy: number,
+  angleDeg: number
+): { x: number; y: number } {
+  return rotatePoint(x, y, cx, cy, -angleDeg);
 }
 
 export const WatermarkComponent: React.FC<WatermarkProps> = ({
@@ -17,12 +47,61 @@ export const WatermarkComponent: React.FC<WatermarkProps> = ({
   offsetX,
   offsetY,
   containerRef,
+  rotation,
+  rotatedCanvasWidth,
+  rotatedCanvasHeight,
+  originalImageWidth,
+  originalImageHeight,
 }) => {
   const dispatch = useEditorStore((state) => state.dispatch);
   const selectedWatermarkId = useEditorStore((state) => state.selectedWatermarkId);
   const isSelected = selectedWatermarkId === watermark.id;
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, wmX: 0, wmY: 0 });
+
+  const rotatedCenterX = rotatedCanvasWidth / 2;
+  const rotatedCenterY = rotatedCanvasHeight / 2;
+  const imgCenterX = originalImageWidth / 2;
+  const imgCenterY = originalImageHeight / 2;
+
+  const getDisplayPosition = useCallback(() => {
+    if (rotation === 0) {
+      return {
+        x: offsetX + watermark.x * scale,
+        y: offsetY + watermark.y * scale,
+      };
+    }
+
+    const rotatedPoint = rotatePoint(
+      watermark.x,
+      watermark.y,
+      imgCenterX,
+      imgCenterY,
+      rotation
+    );
+
+    const offsetToRotatedCenterX = rotatedPoint.x - imgCenterX;
+    const offsetToRotatedCenterY = rotatedPoint.y - imgCenterY;
+
+    const finalX = rotatedCenterX + offsetToRotatedCenterX;
+    const finalY = rotatedCenterY + offsetToRotatedCenterY;
+
+    return {
+      x: offsetX + finalX * scale,
+      y: offsetY + finalY * scale,
+    };
+  }, [
+    watermark.x,
+    watermark.y,
+    rotation,
+    scale,
+    offsetX,
+    offsetY,
+    rotatedCenterX,
+    rotatedCenterY,
+    imgCenterX,
+    imgCenterY,
+  ]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -32,20 +111,54 @@ export const WatermarkComponent: React.FC<WatermarkProps> = ({
       if (!containerRef.current) return;
 
       const rect = containerRef.current.getBoundingClientRect();
-      const mouseX = (e.clientX - rect.left - offsetX) / scale;
-      const mouseY = (e.clientY - rect.top - offsetY) / scale;
+      const canvasMouseX = (e.clientX - rect.left - offsetX) / scale;
+      const canvasMouseY = (e.clientY - rect.top - offsetY) / scale;
+
+      let imageX: number, imageY: number;
+
+      if (rotation === 0) {
+        imageX = canvasMouseX;
+        imageY = canvasMouseY;
+      } else {
+        const offsetFromRotatedCenterX = canvasMouseX - rotatedCenterX;
+        const offsetFromRotatedCenterY = canvasMouseY - rotatedCenterY;
+
+        const unrotated = inverseRotatePoint(
+          imgCenterX + offsetFromRotatedCenterX,
+          imgCenterY + offsetFromRotatedCenterY,
+          imgCenterX,
+          imgCenterY,
+          rotation
+        );
+        imageX = unrotated.x;
+        imageY = unrotated.y;
+      }
 
       setIsDragging(true);
       dragStartRef.current = {
-        x: mouseX,
-        y: mouseY,
+        x: imageX,
+        y: imageY,
         wmX: watermark.x,
         wmY: watermark.y,
       };
 
       dispatch({ type: 'SELECT_WATERMARK', payload: watermark.id });
     },
-    [watermark.id, watermark.x, watermark.y, scale, offsetX, offsetY, containerRef, dispatch]
+    [
+      watermark.id,
+      watermark.x,
+      watermark.y,
+      scale,
+      offsetX,
+      offsetY,
+      rotation,
+      rotatedCenterX,
+      rotatedCenterY,
+      imgCenterX,
+      imgCenterY,
+      containerRef,
+      dispatch,
+    ]
   );
 
   const handleMouseMove = useCallback(
@@ -53,11 +166,31 @@ export const WatermarkComponent: React.FC<WatermarkProps> = ({
       if (!isDragging || !containerRef.current) return;
 
       const rect = containerRef.current.getBoundingClientRect();
-      const mouseX = (e.clientX - rect.left - offsetX) / scale;
-      const mouseY = (e.clientY - rect.top - offsetY) / scale;
+      const canvasMouseX = (e.clientX - rect.left - offsetX) / scale;
+      const canvasMouseY = (e.clientY - rect.top - offsetY) / scale;
 
-      const dx = mouseX - dragStartRef.current.x;
-      const dy = mouseY - dragStartRef.current.y;
+      let imageX: number, imageY: number;
+
+      if (rotation === 0) {
+        imageX = canvasMouseX;
+        imageY = canvasMouseY;
+      } else {
+        const offsetFromRotatedCenterX = canvasMouseX - rotatedCenterX;
+        const offsetFromRotatedCenterY = canvasMouseY - rotatedCenterY;
+
+        const unrotated = inverseRotatePoint(
+          imgCenterX + offsetFromRotatedCenterX,
+          imgCenterY + offsetFromRotatedCenterY,
+          imgCenterX,
+          imgCenterY,
+          rotation
+        );
+        imageX = unrotated.x;
+        imageY = unrotated.y;
+      }
+
+      const dx = imageX - dragStartRef.current.x;
+      const dy = imageY - dragStartRef.current.y;
 
       dispatch({
         type: 'UPDATE_WATERMARK',
@@ -70,7 +203,20 @@ export const WatermarkComponent: React.FC<WatermarkProps> = ({
         },
       });
     },
-    [isDragging, watermark.id, scale, offsetX, offsetY, containerRef, dispatch]
+    [
+      isDragging,
+      watermark.id,
+      scale,
+      offsetX,
+      offsetY,
+      rotation,
+      rotatedCenterX,
+      rotatedCenterY,
+      imgCenterX,
+      imgCenterY,
+      containerRef,
+      dispatch,
+    ]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -96,8 +242,7 @@ export const WatermarkComponent: React.FC<WatermarkProps> = ({
     [watermark.id, dispatch]
   );
 
-  const displayX = offsetX + watermark.x * scale;
-  const displayY = offsetY + watermark.y * scale;
+  const displayPos = getDisplayPosition();
 
   return (
     <div
@@ -106,17 +251,22 @@ export const WatermarkComponent: React.FC<WatermarkProps> = ({
         isSelected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent' : ''
       }`}
       style={{
-        left: displayX,
-        top: displayY,
+        left: displayPos.x,
+        top: displayPos.y,
         fontFamily: watermark.fontFamily,
         fontSize: watermark.fontSize * scale,
         color: watermark.color,
         textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
         whiteSpace: 'nowrap',
+        transform: `rotate(${rotation}deg)`,
+        transformOrigin: 'top left',
       }}
     >
       {isSelected && (
-        <div className="absolute -top-8 left-0 flex items-center gap-1 bg-gray-800/90 backdrop-blur px-2 py-1 rounded text-xs">
+        <div
+          className="absolute -top-8 left-0 flex items-center gap-1 bg-gray-800/90 backdrop-blur px-2 py-1 rounded text-xs"
+          style={{ transform: `rotate(${-rotation}deg)`, transformOrigin: 'bottom left' }}
+        >
           <GripVertical className="w-3 h-3 text-gray-400" />
           <span className="text-gray-300">拖动移动</span>
           <button
